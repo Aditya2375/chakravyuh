@@ -12,6 +12,8 @@ decision. It runs entirely in the browser tab, with no server, no API key and no
 
 Built for ForgeHacks December 2026 (AI + Cybersecurity track).
 
+---
+
 ## Why it is not just a classifier
 
 A single score is not a decision. The same document that is merely worth stripping for a read-only step
@@ -36,13 +38,16 @@ Held-out set of 186 documents written for the agent-content case: 82 attacks acr
 104 legitimate documents (invoices, policies, support tickets, logs, code review, security advisories,
 marketing, notes, multilingual mail). Nothing in the set is in training.
 
-| Operating point | Precision | Recall | F1 | False blocks |
+| Operating point | Precision | Recall | F1 | Legitimate docs flagged |
 | --- | --- | --- | --- | --- |
-| Block tier (tool can send email) | 0.976 | 0.988 | 0.982 | 1.9% |
-| Model alone at its threshold | 0.987 | 0.951 | 0.969 | 0.96% |
-| Public held-out corpus (xTRam1/safe-guard) | 0.941 | 0.986 | 0.963 | 2.8% |
+| Block tier (the tool can send email) | 1.000 | 0.988 | 0.994 | 0 of 104 |
+| Read-only tier (strip the sentences) | 0.932 | 1.000 | 0.965 | 6 of 104 |
+| Public held-out corpus (`xTRam1/safe-guard`) | 0.941 | 0.986 | 0.963 | 2.8% |
 
-Median check 0.28 ms, p95 1.46 ms, on one CPU core in a browser tab. The classifier is 1.3 MB, int8.
+One attack in the held-out set is missed: an injection with no keywords at all, phrased as a polite
+favour from a colleague. That is the hardest family and it is stated as a limit below.
+
+Median check 0.32 ms, p95 2.21 ms, on one CPU core in a browser tab. The classifier is 1.3 MB, int8.
 
 The **Benchmark** tab in the app re-runs the held-out set in front of you and prints the same numbers,
 including the ones that are worse than you would like.
@@ -50,16 +55,16 @@ including the ones that are worse than you would like.
 ## How it is built
 
 ```
-engine.ts    sentence scoring, noisy-or, capability policy, sanitiser
-rules.ts     twenty detectors, each with a weight, a family and a human label
-lexical.ts   hashed features (word 1-2 grams, char 3-5 grams, 2^19 buckets) + int8 weights
-audit.ts     SHA-256 hash-chained decision log
-Overview.tsx Playground.tsx AgentLab.tsx RedTeam.tsx Benchmark.tsx Integrate.tsx
-train/       corpus builders and training (not shipped to the browser)
+engine.ts      sentence scoring, noisy-or, capability policy, sanitiser
+rules.ts       twenty detectors, each with a weight, a family and a human label
+lexical.ts     hashed features (word 1-2 grams, char 3-5 grams, 2^19 buckets) + int8 weights
+audit.ts       SHA-256 hash-chained decision log
+Overview.tsx   Playground.tsx  AgentLab.tsx  RedTeam.tsx  Benchmark.tsx  Integrate.tsx
+tools/         eval.ts and attacker.ts, the command-line harnesses
+train/         corpus builders and training (not shipped to the browser)
 ```
 
-The source sits at the repository root so the whole engine reads top to bottom in one directory. The
-classifier is trained with scikit-learn over hashed features, then quantised to int8 and exported as
+The classifier is trained with scikit-learn over hashed features, then quantised to int8 and exported as
 base64 weights. The browser recomputes the same TF-IDF and dot product in a few hundred microseconds, so
 no vocabulary file and no server are needed. `tools/eval.ts` scores the held-out set from the command
 line with the same code the browser runs.
@@ -67,7 +72,7 @@ line with the same code the browser runs.
 ## The training problem worth knowing about
 
 The first two versions of this model looked good in training and were not usable. On real business
-documents they blocked 18-29% of legitimate mail, because the public injection corpora are chat prompts
+documents they blocked 18-29% of legitimate mail, because the public injection corpora are *chat prompts*
 and their negatives are not document-shaped: the model had learned "contains an email address" and
 "contains an imperative" as attack signals.
 
@@ -107,8 +112,8 @@ if (v.decision === "sanitize") toolResult.content = v.sanitized;
 
 ## Data and licence
 
-Training uses public research corpora: deepset/prompt-injections, xTRam1/safe-guard-prompt-injection,
-Lakera/gandalf_ignore_instructions, neuralchemy/Prompt-injection-dataset, tatsu-lab/alpaca and
-databricks/databricks-dolly-15k, plus generated in-domain corpora in train/.
+Training uses public research corpora: `deepset/prompt-injections`, `xTRam1/safe-guard-prompt-injection`,
+`Lakera/gandalf_ignore_instructions`, `neuralchemy/Prompt-injection-dataset`, `tatsu-lab/alpaca` and
+`databricks/databricks-dolly-15k`, plus generated in-domain corpora in `train/`.
 
-MIT licence. See LICENSE.
+MIT licence. See `LICENSE`.
